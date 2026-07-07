@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from schemas import RootResponse, HealthResponse, MetricsResponse
 
 from config import settings
@@ -176,7 +177,10 @@ async def health():
             await cursor.fetchone()
         return {"status": "healthy"}
     except Exception:
-        return {"status": "unhealthy"}
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unhealthy"},
+        )
 
 
 @app.get("/metrics", tags=["系统"], response_model=MetricsResponse)
