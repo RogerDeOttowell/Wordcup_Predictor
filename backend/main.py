@@ -5,6 +5,7 @@
 import asyncio
 import json
 import logging
+import signal
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -20,6 +21,20 @@ from routers import all_routers
 from collectors import run_all_collectors
 from scheduler import scheduler
 from middleware import register_exception_handlers
+from cache import RedisCache
+
+# ─────────────────── Sentry 错误追踪（可选） ───────────────────
+
+if settings.sentry_dsn:
+    import sentry_sdk
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        traces_sample_rate=0.1,        # 10% 请求采样
+        profiles_sample_rate=0.1,
+        enable_tracing=True,
+        environment="development" if settings.debug else "production",
+    )
+    print(f"[Sentry] 已启用，环境: {'development' if settings.debug else 'production'}")
 
 # ──────────────────────── 结构化 JSON 日志 ────────────────────────
 
@@ -47,6 +62,10 @@ logging.root.setLevel(logging.INFO)
 
 logger = logging.getLogger(__name__)
 
+# ─────────────────────── Redis 缓存层（可选） ───────────────────────
+
+cache = RedisCache(settings.redis_url)
+
 # ──────────────────────── 全局指标计数器 ────────────────────────
 
 _metrics = {
@@ -54,15 +73,40 @@ _metrics = {
     "requests_by_status": {},
     "requests_by_path": {},
     "start_time": time.time(),
+    "in_flight": 0,
 }
+
+_shutting_down = False  # 关闭标志，健康检查用
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """应用生命周期管理"""
+    """应用生命周期管理 — 支持优雅关闭"""
+    global _shutting_down
+
+    # 注册 SIGTERM/SIGINT 优雅关闭（Windows 兼容）
+    loop = asyncio.get_event_loop()
+
+    def _handle_shutdown(signame):
+        global _shutting_down
+        if not _shutting_down:
+            _shutting_down = True
+            logger.info(f"收到 {signame}，开始优雅关闭...")
+
+    try:
+        for sig_name in ("SIGTERM", "SIGINT"):
+            sig = getattr(signal, sig_name, None)
+            if sig:
+                loop.add_signal_handler(sig, lambda s=sig_name: _handle_shutdown(s))
+    except (NotImplementedError, RuntimeError):
+        pass  # Windows 下 add_signal_handler 不可用
+
     logger.info("正在初始化数据库...")
     await db.connect()
     logger.info("数据库初始化完成")
+
+    # Redis 缓存（可选）
+    await cache.connect()
 
     stats = await db.get_statistics()
     seed_task = None
@@ -78,6 +122,11 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    # ──── 优雅关闭流程 ────
+    _shutting_down = True
+    logger.info("关闭调度器...")
+    scheduler.stop()
+
     if seed_task and not seed_task.done():
         logger.info("取消未完成的种子采集任务...")
         seed_task.cancel()
@@ -85,9 +134,19 @@ async def lifespan(app: FastAPI):
             await seed_task
         except asyncio.CancelledError:
             pass
-    scheduler.stop()
+
+    # 等待进行中的请求完成（最多 5 秒）
+    in_flight = _metrics.get("in_flight", 0)
+    if in_flight > 0:
+        logger.info(f"等待 {in_flight} 个进行中请求完成...")
+        for _ in range(50):  # 5s / 0.1s = 50 次
+            await asyncio.sleep(0.1)
+            if _metrics.get("in_flight", 0) == 0:
+                break
+
     await db.close()
-    logger.info("服务已关闭")
+    await cache.close()
+    logger.info("服务已安全关闭")
 
 
 async def _seed_data():
@@ -130,24 +189,28 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 @app.middleware("http")
 async def metrics_and_request_id(request: Request, call_next):
-    """请求指标 + request_id 注入"""
+    """请求指标 + request_id 注入 + in_flight 追踪"""
     request_id = request.headers.get("X-Request-ID", str(uuid.uuid4())[:8])
     request.state.request_id = request_id
 
     _metrics["requests_total"] += 1
+    _metrics["in_flight"] += 1
     path = request.url.path
     _metrics["requests_by_path"][path] = _metrics["requests_by_path"].get(path, 0) + 1
 
     start = time.monotonic()
-    response = await call_next(request)
-    elapsed = time.monotonic() - start
+    try:
+        response = await call_next(request)
+        elapsed = time.monotonic() - start
 
-    status = str(response.status_code)
-    _metrics["requests_by_status"][status] = _metrics["requests_by_status"].get(status, 0) + 1
+        status = str(response.status_code)
+        _metrics["requests_by_status"][status] = _metrics["requests_by_status"].get(status, 0) + 1
 
-    response.headers["X-Request-ID"] = request_id
-    response.headers["X-Response-Time"] = f"{elapsed:.3f}s"
-    return response
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Response-Time"] = f"{elapsed:.3f}s"
+        return response
+    finally:
+        _metrics["in_flight"] -= 1
 
 
 # 注册全局异常处理器
@@ -172,6 +235,11 @@ async def root():
 @app.get("/health", tags=["系统"], response_model=HealthResponse)
 async def health():
     """轻量健康检查（单条SQL，适合高频探活）"""
+    if _shutting_down:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "shutting_down"},
+        )
     try:
         async with db.conn.execute("SELECT 1") as cursor:
             await cursor.fetchone()
