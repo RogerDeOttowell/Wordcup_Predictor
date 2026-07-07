@@ -40,9 +40,15 @@ class Settings(BaseSettings):
     auto_refresh_interval: int = 300        # 刷新间隔(秒)，默认5分钟
     auto_refresh_on_tournament: bool = True # 世界杯期间自动开启
 
-    # CORS 白名单（生产环境应限制，debug 模式下允许全部）
+    # CORS 白名单（生产环境限制，debug 模式下允许全部）
     cors_origins: str = os.getenv("CORS_ORIGINS", "")
     # 格式: "https://example.com,https://app.example.com"
+    
+    # Sentry 错误追踪（生产环境填写 DSN 即可启用）
+    sentry_dsn: str = os.getenv("SENTRY_DSN", "")
+    
+    # Redis 缓存（可选，多 worker 时共享预测缓存）
+    redis_url: str = os.getenv("REDIS_URL", "")
 
     model_config = {
         "env_file": ".env",
