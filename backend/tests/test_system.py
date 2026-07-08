@@ -26,6 +26,7 @@ async def test_health_check(client):
 
 @pytest.mark.asyncio
 async def test_nonexistent_endpoint(client):
-    """不存在的路径返回 404"""
-    resp = await client.get("/nonexistent/path")
-    assert resp.status_code == 404
+    """不存在的前端路径返回 SPA (200 HTML)"""
+    resp = await client.get("/dashboard")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers.get("content-type", "")

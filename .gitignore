@@ -40,3 +40,8 @@ Thumbs.db
 
 # Backups
 backend/data/backups/
+
+# Frontend build output
+backend/static/
+frontend/node_modules/
+frontend/dist/

@@ -9,10 +9,12 @@ import signal
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from schemas import RootResponse, HealthResponse, MetricsResponse
 
 from config import settings
@@ -263,6 +265,31 @@ async def metrics():
             sorted(_metrics["requests_by_path"].items(), key=lambda x: x[1], reverse=True)[:10]
         ),
     }
+
+
+# ── 静态文件服务（前端页面）──────────────────────────────────────────────────
+_STATIC_DIR = Path(__file__).parent / "static"
+_API_PREFIXES = ("health", "metrics", "teams", "matches", "players", "groups", "collector", "analysis", "prediction")
+
+if _STATIC_DIR.is_dir():
+    app.mount("/assets", StaticFiles(directory=_STATIC_DIR / "assets"), name="static-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        """SPA fallback: 非 API 路径返回前端 index.html"""
+        # API 路径不拦截，返回 404
+        first_segment = full_path.split("/")[0] if full_path else ""
+        if first_segment in _API_PREFIXES:
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        # 尝试返回静态文件
+        if full_path:
+            file_path = _STATIC_DIR / full_path
+            if file_path.is_file():
+                from fastapi.responses import FileResponse
+                return FileResponse(file_path)
+        # 否则返回 SPA 入口
+        index = _STATIC_DIR / "index.html"
+        return HTMLResponse(index.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
