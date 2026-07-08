@@ -59,4 +59,10 @@ export const api = {
     params.set('n_simulations', String(n))
     return request<any>(`/prediction/backtest?${params}`, { method: 'POST' })
   },
+
+  // 赛程
+  groups: () => request<any>('/groups/'),
+  bracket: () => request<any>('/prediction/bracket'),
+  matchPredict: (teamA: string, teamB: string, n = 5000) =>
+    request<any>(`/prediction/match-predict/${encodeURIComponent(teamA)}/${encodeURIComponent(teamB)}?n=${n}`),
 }

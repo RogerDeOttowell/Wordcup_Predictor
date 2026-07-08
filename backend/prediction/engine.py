@@ -918,6 +918,51 @@ class PredictionEngine:
             "note": "回测使用简化淘汰赛模型（16强），仅供算法验证参考",
         }
 
+    def predict_match(self, team_a: str, team_b: str, n_simulations: int = 5000) -> dict:
+        """预测单场比赛 — 返回胜平负概率、期望比分、最可能比分"""
+        if not self._loaded:
+            raise RuntimeError("预测引擎未加载")
+
+        p_a, p_b, p_d = self._get_match_prob(team_a, team_b)
+
+        # 计算期望进球数
+        BASE_LAM = 1.4
+        elo_a = self.elo_ratings.get(team_a, 1500)
+        elo_b = self.elo_ratings.get(team_b, 1500)
+        elo_diff = (elo_a - elo_b) / 400.0
+        form_a = self.form_factor.get(team_a, 1.0)
+        form_b = self.form_factor.get(team_b, 1.0)
+        host_a = 1.08 if team_a in HOSTS_2026 else 1.0
+        host_b = 1.08 if team_b in HOSTS_2026 else 1.0
+        elo_adj = max(-0.4, min(0.4, elo_diff * 0.12))
+        exp_goals_a = BASE_LAM * (1.0 + elo_adj) * form_a * host_a
+        exp_goals_b = BASE_LAM * (1.0 - elo_adj) * form_b * host_b
+
+        # 模拟 N 次统计最可能比分
+        from collections import Counter
+        score_counter: Counter = Counter()
+        for _ in range(n_simulations):
+            g_a = self._poisson_sample(exp_goals_a)
+            g_b = self._poisson_sample(exp_goals_b)
+            score_counter[(g_a, g_b)] += 1
+
+        # Top 5 最可能比分
+        top_scores = score_counter.most_common(5)
+        top_scorelines = [
+            {"score": f"{s[0]}-{s[1]}", "probability": round(c / n_simulations * 100, 1)}
+            for s, c in top_scores
+        ]
+
+        return {
+            "team_a": {"name": team_a, "elo": round(elo_a, 1)},
+            "team_b": {"name": team_b, "elo": round(elo_b, 1)},
+            "win_prob": {"team_a": round(p_a * 100, 1), "draw": round(p_d * 100, 1), "team_b": round(p_b * 100, 1)},
+            "expected_goals": {"team_a": round(exp_goals_a, 2), "team_b": round(exp_goals_b, 2)},
+            "predicted_score": f"{round(exp_goals_a)}-{round(exp_goals_b)}",
+            "top_scorelines": top_scorelines,
+            "n_simulations": n_simulations,
+        }
+
 
 # 全局预测引擎实例
 engine = PredictionEngine()

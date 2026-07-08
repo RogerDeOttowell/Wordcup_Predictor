@@ -4,6 +4,8 @@ import Dashboard from './pages/Dashboard'
 import Prediction from './pages/Prediction'
 import Analysis from './pages/Analysis'
 import Data from './pages/Data'
+import Bracket from './pages/Bracket'
+import MatchPrediction from './pages/MatchPrediction'
 
 function App() {
   return (
@@ -12,6 +14,8 @@ function App() {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="prediction" element={<Prediction />} />
+        <Route path="bracket" element={<Bracket />} />
+        <Route path="match" element={<MatchPrediction />} />
         <Route path="analysis" element={<Analysis />} />
         <Route path="data" element={<Data />} />
       </Route>

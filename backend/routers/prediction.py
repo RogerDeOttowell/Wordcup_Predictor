@@ -119,6 +119,77 @@ async def top_n_champions(
     }
 
 
+@router.get(
+    "/match-predict/{team_a}/{team_b}",
+    summary="单场比分预测",
+    dependencies=[Depends(_sim_limiter)],
+)
+async def match_prediction(
+    team_a: str,
+    team_b: str,
+    n: int = Query(5000, description="模拟次数", ge=100, le=20000),
+):
+    """预测两队之间的单场比赛结果"""
+    if not engine._loaded:
+        await engine.load_data()
+    try:
+        result = engine.predict_match(team_a, team_b, n_simulations=n)
+    except Exception as e:
+        raise PredictionError(f"比分预测失败: {str(e)}")
+    return {"success": True, "data": result}
+
+
+@router.get("/bracket", summary="赛程对阵图数据")
+async def get_bracket():
+    """获取 2026 世界杯完整对阵图（小组赛 + 淘汰赛结构）"""
+    from storage.database import db
+    groups = await db.get_groups_2026()
+
+    knockout_structure = {
+        "round_of_32": [
+            {"slot": 1, "label": "1A vs 3C/D/E", "team_a": "1A", "team_b": "3C/D/E"},
+            {"slot": 2, "label": "1C vs 3A/B/F", "team_a": "1C", "team_b": "3A/B/F"},
+            {"slot": 3, "label": "1E vs 3A/B/C", "team_a": "1E", "team_b": "3A/B/C"},
+            {"slot": 4, "label": "1G vs 3D/E/F", "team_a": "1G", "team_b": "3D/E/F"},
+            {"slot": 5, "label": "1B vs 3E/F/A", "team_a": "1B", "team_b": "3E/F/A"},
+            {"slot": 6, "label": "1D vs 3A/B/C", "team_a": "1D", "team_b": "3A/B/C"},
+            {"slot": 7, "label": "1F vs 3D/E/B", "team_a": "1F", "team_b": "3D/E/B"},
+            {"slot": 8, "label": "1H vs 3F/G/H", "team_a": "1H", "team_b": "3F/G/H"},
+            {"slot": 9, "label": "1I vs 3G/H/A", "team_a": "1I", "team_b": "3G/H/A"},
+            {"slot": 10, "label": "1K vs 3I/J/L", "team_a": "1K", "team_b": "3I/J/L"},
+            {"slot": 11, "label": "1L vs 3I/J/K", "team_a": "1L", "team_b": "3I/J/K"},
+            {"slot": 12, "label": "1J vs 3K/L/G", "team_a": "1J", "team_b": "3K/L/G"},
+            {"slot": 13, "label": "2A vs 2B", "team_a": "2A", "team_b": "2B"},
+            {"slot": 14, "label": "2C vs 2D", "team_a": "2C", "team_b": "2D"},
+            {"slot": 15, "label": "2E vs 2F", "team_a": "2E", "team_b": "2F"},
+            {"slot": 16, "label": "2G vs 2H", "team_a": "2G", "team_b": "2H"},
+        ],
+        "round_of_16": [
+            {"slot": 17, "label": "W49 vs W50"}, {"slot": 18, "label": "W51 vs W52"},
+            {"slot": 19, "label": "W53 vs W54"}, {"slot": 20, "label": "W55 vs W56"},
+            {"slot": 21, "label": "W57 vs W58"}, {"slot": 22, "label": "W59 vs W60"},
+            {"slot": 23, "label": "W61 vs W62"}, {"slot": 24, "label": "W63 vs W64"},
+        ],
+        "quarter_finals": [
+            {"slot": 25, "label": "W65 vs W66"}, {"slot": 26, "label": "W67 vs W68"},
+            {"slot": 27, "label": "W69 vs W70"}, {"slot": 28, "label": "W71 vs W72"},
+        ],
+        "semi_finals": [
+            {"slot": 29, "label": "W73 vs W74"}, {"slot": 30, "label": "W75 vs W76"},
+        ],
+        "final": {"slot": 31, "label": "W77 vs W78"},
+    }
+
+    return {
+        "success": True,
+        "data": {
+            "groups": groups,
+            "knockout": knockout_structure,
+            "format": "48队12组 → 小组前2 + 8支最佳第3名 → 32强淘汰赛",
+        },
+    }
+
+
 @router.post(
     "/backtest", summary="回测验证", response_model=BacktestResponse,
     dependencies=[Depends(require_admin), Depends(rate_limit(3, 60))],

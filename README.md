@@ -83,7 +83,7 @@ npm run dev
 
 ### 配置管理员密钥
 
-1. 编辑 `backend/.env`，填写 API Key：
+1. 编辑 `backend/.env`，填写 API Key（已配置API key "MyPwd"）：
 
 ```env
 API_KEY=你的密钥

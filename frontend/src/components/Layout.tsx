@@ -6,6 +6,8 @@ import './Layout.css'
 const navItems = [
   { to: '/dashboard', label: '总览', icon: '📊' },
   { to: '/prediction', label: '冠军预测', icon: '🏆' },
+  { to: '/bracket', label: '赛程对阵', icon: '🗓️' },
+  { to: '/match', label: '比分预测', icon: '🎯' },
   { to: '/analysis', label: '球队分析', icon: '⚽' },
   { to: '/data', label: '数据管理', icon: '💾' },
 ]
