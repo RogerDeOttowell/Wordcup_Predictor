@@ -33,7 +33,7 @@ export default function Prediction() {
     setLoadingBT(true)
     setError('')
     try {
-      const res = await api.backtest('2022,2018,2014,2010,2006', 1000)
+      const res = await api.backtest('2022,2018,2014,2010,2006', 3000)
       setBacktest(res.data)
     } catch (e: any) {
       setError(e.message)

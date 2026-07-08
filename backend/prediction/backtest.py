@@ -76,16 +76,15 @@ async def run_backtest(
         penalty_record = build_penalty_record_fn(past_matches)
         form_factor = calc_form_factor_fn(past_matches, team_strength)
 
-        # 简化模拟: 直接做N次单场淘汰赛（近似）
+        # 简化模拟: 直接做N次淘汰赛（32强，按实力排序种子）
         champion_counts = defaultdict(int)
         for _ in range(n_simulations):
-            # 选16强
+            # 选 32 强（按实力排序作为种子，不随机打乱）
             teams = sorted(
                 team_strength.keys(),
                 key=lambda t: team_strength.get(t, 0) * form_factor.get(t, 1.0),
                 reverse=True
-            )[:16]
-            random.shuffle(teams)
+            )[:32]
 
             # 模拟淘汰赛
             current = teams
@@ -141,5 +140,5 @@ async def run_backtest(
         "hit_rate": round(hit_count / len(results) * 100, 1) if results else 0,
         "avg_actual_champion_rank": round(avg_actual_rank, 1),
         "details": results,
-        "note": "回测使用简化淘汰赛模型（16强），仅供算法验证参考",
+        "note": "回测使用 32 强淘汰赛简化模型，仅供算法验证参考",
     }
