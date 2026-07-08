@@ -65,4 +65,14 @@ export const api = {
   bracket: () => request<any>('/prediction/bracket'),
   matchPredict: (teamA: string, teamB: string, n = 5000) =>
     request<any>(`/prediction/match-predict/${encodeURIComponent(teamA)}/${encodeURIComponent(teamB)}?n=${n}`),
+
+  // AI 对话
+  chatSend: (message: string, history?: { role: string; content: string }[]) =>
+    request<any>('/chat/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, history }),
+    }),
+  chatStatus: () => request<any>('/chat/status'),
+  chatSuggestions: () => request<any>('/chat/suggestions'),
 }

@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # Redis 缓存（可选，多 worker 时共享预测缓存）
     redis_url: str = os.getenv("REDIS_URL", "")
 
+    # Qwen 通义千问 API Key（DashScope）
+    qwen_api_key: str = os.getenv("QWEN_API_KEY", "")
+    qwen_model: str = "qwen-turbo"  # qwen-turbo / qwen-plus / qwen-max
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

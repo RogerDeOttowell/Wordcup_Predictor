@@ -6,6 +6,7 @@ import Analysis from './pages/Analysis'
 import Data from './pages/Data'
 import Bracket from './pages/Bracket'
 import MatchPrediction from './pages/MatchPrediction'
+import Chat from './pages/Chat'
 
 function App() {
   return (
@@ -16,6 +17,7 @@ function App() {
         <Route path="prediction" element={<Prediction />} />
         <Route path="bracket" element={<Bracket />} />
         <Route path="match" element={<MatchPrediction />} />
+        <Route path="chat" element={<Chat />} />
         <Route path="analysis" element={<Analysis />} />
         <Route path="data" element={<Data />} />
       </Route>
