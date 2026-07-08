@@ -41,7 +41,9 @@ Thumbs.db
 # Backups
 backend/data/backups/
 
-# Frontend build output
-backend/static/
+# Frontend
 frontend/node_modules/
 frontend/dist/
+
+# Screenshots (local only)
+screenshots/

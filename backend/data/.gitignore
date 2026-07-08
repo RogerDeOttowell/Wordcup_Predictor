@@ -1,0 +1,5 @@
+# Keep data directory in git, but ignore database files
+*.db
+*.db-shm
+*.db-wal
+backups/
