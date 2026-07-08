@@ -19,12 +19,12 @@ export default function Dashboard() {
     setLoading(true)
     setError('')
     try {
-      const [healthRes, topRes, rankRes] = await Promise.all([
-        api.health(),
+      const [collectorRes, topRes, rankRes] = await Promise.all([
+        api.collectorStatus(),
         api.topN(10, 5000),
         api.teamRanking(undefined, 3, 15),
       ])
-      setStats(healthRes.database)
+      setStats(collectorRes.database_stats)
       setTopTeams(topRes.data?.ranking || [])
       setRanking(rankRes.data || [])
     } catch (e: any) {
