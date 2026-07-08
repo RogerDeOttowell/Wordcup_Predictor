@@ -26,10 +26,12 @@ ENV DEBUG=false
 
 EXPOSE 8000
 
-# 生产模式: gunicorn + uvicorn worker（多进程）
+# 生产模式: gunicorn + uvicorn worker
+# SQLite 不支持并发写入，单 worker 保证数据安全
 CMD ["gunicorn", "main:app", \
      "--worker-class", "uvicorn.workers.UvicornWorker", \
      "--bind", "0.0.0.0:8000", \
-     "--workers", "2", \
+     "--workers", "1", \
      "--timeout", "120", \
+     "--graceful-timeout", "10", \
      "--access-logfile", "-"]
