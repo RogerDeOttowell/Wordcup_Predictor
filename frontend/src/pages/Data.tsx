@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import { api } from '../api'
+import { useAuth } from '../hooks/useAuth'
 
 export default function Data() {
+  const { isAdmin } = useAuth()
   const [collectorStatus, setCollectorStatus] = useState<any>(null)
   const [schedulerStatus, setSchedulerStatus] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -129,36 +131,45 @@ export default function Data() {
             从 openfootball 等数据源采集历史世界杯数据
           </p>
 
-          <div style={{ marginBottom: 12 }}>
-            <button className="btn btn-primary" onClick={runAllCollectors} disabled={!!actionLoading}>
-              {actionLoading === 'runAll' ? '采集中...' : '运行全部采集器'}
-            </button>
-          </div>
+          {!isAdmin ? (
+            <div className="auth-required">
+              <span className="auth-required-icon">🔐</span>
+              请登录后使用采集功能
+            </div>
+          ) : (
+            <>
+              <div style={{ marginBottom: 12 }}>
+                <button className="btn btn-primary" onClick={runAllCollectors} disabled={!!actionLoading}>
+                  {actionLoading === 'runAll' ? '采集中...' : '运行全部采集器'}
+                </button>
+              </div>
 
-          <table>
-            <thead>
-              <tr>
-                <th>采集器</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {collectors.map((name: string) => (
-                <tr key={name}>
-                  <td style={{ fontWeight: 500 }}>{name}</td>
-                  <td>
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => runOne(name)}
-                      disabled={!!actionLoading}
-                    >
-                      {actionLoading === name ? '运行中...' : '运行'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              <table>
+                <thead>
+                  <tr>
+                    <th>采集器</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {collectors.map((name: string) => (
+                    <tr key={name}>
+                      <td style={{ fontWeight: 500 }}>{name}</td>
+                      <td>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => runOne(name)}
+                          disabled={!!actionLoading}
+                        >
+                          {actionLoading === name ? '运行中...' : '运行'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
         </div>
 
         {/* 定时刷新调度器 */}
@@ -182,33 +193,42 @@ export default function Data() {
             </p>
           )}
 
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-            <label style={{ fontSize: 13 }}>间隔(秒):</label>
-            <input
-              className="input"
-              type="number"
-              value={interval}
-              onChange={e => setInterval_(Number(e.target.value))}
-              style={{ width: 80 }}
-              min={30}
-              max={86400}
-            />
-          </div>
+          {!isAdmin ? (
+            <div className="auth-required">
+              <span className="auth-required-icon">🔐</span>
+              请登录后使用调度功能
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                <label style={{ fontSize: 13 }}>间隔(秒):</label>
+                <input
+                  className="input"
+                  type="number"
+                  value={interval}
+                  onChange={e => setInterval_(Number(e.target.value))}
+                  style={{ width: 80 }}
+                  min={30}
+                  max={86400}
+                />
+              </div>
 
-          <div style={{ display: 'flex', gap: 8 }}>
-            {!schedulerStatus?.is_running ? (
-              <button className="btn btn-primary" onClick={startScheduler} disabled={actionLoading === 'startScheduler'}>
-                {actionLoading === 'startScheduler' ? '...' : '启动'}
-              </button>
-            ) : (
-              <button className="btn btn-danger" onClick={stopScheduler} disabled={actionLoading === 'stopScheduler'}>
-                {actionLoading === 'stopScheduler' ? '...' : '停止'}
-              </button>
-            )}
-            <button className="btn" onClick={refreshNow} disabled={!!actionLoading}>
-              {actionLoading === 'refreshNow' ? '刷新中...' : '立即刷新'}
-            </button>
-          </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {!schedulerStatus?.is_running ? (
+                  <button className="btn btn-primary" onClick={startScheduler} disabled={actionLoading === 'startScheduler'}>
+                    {actionLoading === 'startScheduler' ? '...' : '启动'}
+                  </button>
+                ) : (
+                  <button className="btn btn-danger" onClick={stopScheduler} disabled={actionLoading === 'stopScheduler'}>
+                    {actionLoading === 'stopScheduler' ? '...' : '停止'}
+                  </button>
+                )}
+                <button className="btn" onClick={refreshNow} disabled={!!actionLoading}>
+                  {actionLoading === 'refreshNow' ? '刷新中...' : '立即刷新'}
+                </button>
+              </div>
+            </>
+          )}
 
           {schedulerStatus?.refresh_count !== undefined && (
             <p style={{ color: 'var(--text-dim)', fontSize: 12, marginTop: 12 }}>

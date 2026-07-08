@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../hooks/useAuth'
 import './Layout.css'
 
 const navItems = [
@@ -9,6 +11,18 @@ const navItems = [
 ]
 
 export default function Layout() {
+  const { isAdmin, login, logout } = useAuth()
+  const [showModal, setShowModal] = useState(false)
+  const [keyInput, setKeyInput] = useState('')
+
+  function handleLogin() {
+    if (keyInput.trim()) {
+      login(keyInput.trim())
+      setKeyInput('')
+      setShowModal(false)
+    }
+  }
+
   return (
     <div className="layout">
       <header className="header">
@@ -27,11 +41,48 @@ export default function Layout() {
               {item.label}
             </NavLink>
           ))}
+          <div className="auth-section">
+            {isAdmin ? (
+              <>
+                <span className="admin-badge">管理员</span>
+                <button className="btn btn-sm btn-logout" onClick={logout}>退出</button>
+              </>
+            ) : (
+              <button className="btn btn-sm btn-admin" onClick={() => setShowModal(true)}>
+                🔐 管理员
+              </button>
+            )}
+          </div>
         </nav>
       </header>
       <main className="main">
         <Outlet />
       </main>
+
+      {/* API Key 登录弹窗 */}
+      {showModal && (
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-title">管理员登录</div>
+            <p className="modal-desc">请输入 API Key 以访问管理功能</p>
+            <input
+              className="input modal-input"
+              type="password"
+              placeholder="API Key"
+              value={keyInput}
+              onChange={e => setKeyInput(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleLogin()}
+              autoFocus
+            />
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setShowModal(false)}>取消</button>
+              <button className="btn btn-primary" onClick={handleLogin} disabled={!keyInput.trim()}>
+                登录
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

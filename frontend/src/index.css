@@ -201,3 +201,21 @@ tr:hover { background: var(--bg-hover); }
   border-radius: 4px;
   transition: width 0.3s;
 }
+
+/* ── Auth required ── */
+.auth-required {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px;
+  justify-content: center;
+  color: var(--text-dim);
+  font-size: 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: rgba(139,145,165,0.05);
+}
+
+.auth-required-icon {
+  font-size: 18px;
+}

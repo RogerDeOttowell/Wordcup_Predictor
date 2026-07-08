@@ -1,7 +1,14 @@
 const BASE = import.meta.env.DEV ? '/api' : ''
+const STORAGE_KEY = 'wc_admin_api_key'
+
+function getAuthHeaders(): HeadersInit {
+  const apiKey = localStorage.getItem(STORAGE_KEY)
+  return apiKey ? { 'X-API-Key': apiKey } : {}
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, options)
+  const headers = { ...getAuthHeaders(), ...options?.headers }
+  const res = await fetch(`${BASE}${path}`, { ...options, headers })
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return res.json()
 }
