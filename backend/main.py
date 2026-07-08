@@ -223,17 +223,6 @@ for router in all_routers:
     app.include_router(router)
 
 
-@app.get("/", tags=["系统"], response_model=RootResponse)
-async def root():
-    """API根路径"""
-    return {
-        "name": settings.app_name,
-        "version": "1.0.0",
-        "docs": "/docs" if settings.debug else None,
-        "status": "running",
-    }
-
-
 @app.get("/health", tags=["系统"], response_model=HealthResponse)
 async def health():
     """轻量健康检查（单条SQL，适合高频探活）"""
@@ -274,6 +263,12 @@ _API_PREFIXES = ("health", "metrics", "teams", "matches", "players", "groups", "
 if _STATIC_DIR.is_dir():
     app.mount("/assets", StaticFiles(directory=_STATIC_DIR / "assets"), name="static-assets")
 
+    @app.get("/", include_in_schema=False)
+    async def serve_root():
+        """根路径返回前端 SPA"""
+        index = _STATIC_DIR / "index.html"
+        return HTMLResponse(index.read_text(encoding="utf-8"))
+
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
         """SPA fallback: 非 API 路径返回前端 index.html"""
@@ -290,6 +285,17 @@ if _STATIC_DIR.is_dir():
         # 否则返回 SPA 入口
         index = _STATIC_DIR / "index.html"
         return HTMLResponse(index.read_text(encoding="utf-8"))
+else:
+    # 无静态文件时保留 API 根路径
+    @app.get("/", tags=["系统"], response_model=RootResponse)
+    async def root():
+        """API根路径"""
+        return {
+            "name": settings.app_name,
+            "version": "1.0.0",
+            "docs": "/docs" if settings.debug else None,
+            "status": "running",
+        }
 
 
 if __name__ == "__main__":
