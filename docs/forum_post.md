@@ -5,6 +5,8 @@
 本项目是一个**端到端的 2026 世界杯冠军预测 Agent**，全程使用 **Qoder** 开发，覆盖数据采集、统计建模、概率预测、可视化展示与 AI 智能对话全链路。
 
 > **代码仓库**：https://github.com/RogerDeOttowell/Wordcup_Predictor
+>
+> **🌐 在线演示**：https://worldcup-predictor.onrender.com
 
 ### 功能一览
 
@@ -60,7 +62,7 @@
 | 构建工具 | **Vite** | 极速 HMR，秒级构建 |
 | 可视化 | **Recharts** | 声明式图表，与 React 深度集成 |
 | AI 模型 | **通义千问 Qwen (DashScope)** | 国产大模型，中文理解优秀 |
-| 部署 | **Docker + 一键 bat** | 容器化交付 + Windows 便捷启动 |
+| 部署 | **Docker + Render 云端 + 一键 bat** | 容器化交付 + 免费云端部署 + Windows 便捷启动 |
 
 ---
 
@@ -177,6 +179,7 @@ $$\lambda_a = \text{BASE\_LAM} \times (1 + \text{elo\_adj}) \times \text{form\_a
 | 令牌桶限流 | 保护 CPU 密集型端点 |
 | 权限区分 | 普通用户只读 + 管理员 API Key |
 | 一键启动 | `启动.bat` 自动检测环境、安装依赖 |
+| 云端部署 | Render 免费托管，公网可访问 |
 | SPA 托管 | FastAPI 直接托管 React SPA |
 | Docker 交付 | `docker-compose up -d` 一键部署 |
 
@@ -253,4 +256,5 @@ docker-compose up -d
 ## 八、项目链接
 
 - **GitHub 仓库**：https://github.com/RogerDeOttowell/Wordcup_Predictor
+- **🌐 在线演示**：https://worldcup-predictor.onrender.com
 - **技术栈**：Python + FastAPI + React + TypeScript + Qwen + Docker
