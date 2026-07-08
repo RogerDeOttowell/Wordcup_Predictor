@@ -95,6 +95,8 @@ class BacktestDetail(BaseModel):
     actual_champion_probability: Optional[float] = None
     actual_champion_rank: Optional[int] = None
     hit: bool = False
+    top3_hit: bool = False
+    top5_hit: bool = False
     past_matches_used: Optional[int] = None
     note: Optional[str] = None
 
@@ -103,6 +105,10 @@ class BacktestData(BaseModel):
     years_tested: int
     hits: int
     hit_rate: float
+    top3_hits: int = 0
+    top3_hit_rate: float = 0.0
+    top5_hits: int = 0
+    top5_hit_rate: float = 0.0
     avg_actual_champion_rank: float
     details: list[BacktestDetail]
     note: str = ""

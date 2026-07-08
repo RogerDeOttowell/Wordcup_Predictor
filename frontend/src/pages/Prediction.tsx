@@ -215,14 +215,18 @@ export default function Prediction() {
 
           {backtest && !loadingBT && (
             <>
-              <div className="grid grid-3" style={{ marginBottom: 20 }}>
+              <div className="grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 20 }}>
                 <div className="stat-box">
                   <div className="stat-value">{backtest.hits}/{backtest.years_tested}</div>
-                  <div className="stat-label">命中冠军</div>
+                  <div className="stat-label">精确命中冠军</div>
                 </div>
                 <div className="stat-box">
-                  <div className="stat-value">{backtest.hit_rate}%</div>
-                  <div className="stat-label">命中率</div>
+                  <div className="stat-value">{backtest.top3_hits}/{backtest.years_tested}</div>
+                  <div className="stat-label">Top-3 命中</div>
+                </div>
+                <div className="stat-box">
+                  <div className="stat-value">{backtest.top5_hits}/{backtest.years_tested}</div>
+                  <div className="stat-label">Top-5 命中</div>
                 </div>
                 <div className="stat-box">
                   <div className="stat-value">#{backtest.avg_actual_champion_rank}</div>
@@ -241,7 +245,7 @@ export default function Prediction() {
                       <th>预测概率</th>
                       <th>实际冠军概率</th>
                       <th>实际冠军排名</th>
-                      <th>结果</th>
+                      <th>评估</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -254,9 +258,17 @@ export default function Prediction() {
                         <td>{d.actual_champion_probability}%</td>
                         <td>#{d.actual_champion_rank > 0 ? d.actual_champion_rank : '-'}</td>
                         <td>
-                          <span className={`badge ${d.hit ? 'badge-green' : 'badge-red'}`}>
-                            {d.hit ? '命中' : '未命中'}
-                          </span>
+                          {d.hit ? (
+                            <span className="badge badge-green">✓ 精确命中</span>
+                          ) : d.top3_hit ? (
+                            <span className="badge badge-blue">◇ Top-3</span>
+                          ) : d.top5_hit ? (
+                            <span className="badge" style={{ background: '#a855f7' }}>◇ Top-5</span>
+                          ) : d.actual_champion_rank ? (
+                            <span className="badge badge-red">✗ 未命中</span>
+                          ) : (
+                            <span className="badge" style={{ background: '#6b7280' }}>数据不足</span>
+                          )}
                         </td>
                       </tr>
                     ))}

@@ -12,7 +12,7 @@ from prediction.constants import (
 logger = logging.getLogger(__name__)
 
 
-def build_elo_ratings(matches: list[dict]) -> dict[str, float]:
+def build_elo_ratings(matches: list[dict], current_year: int = 2026) -> dict[str, float]:
     """
     Elo评分系统：从所有历史比赛计算全局球队评分
 
@@ -36,7 +36,6 @@ def build_elo_ratings(matches: list[dict]) -> dict[str, float]:
 
     # 按年份分组处理
     years = sorted(set(m.get("year", 2022) for m in matches))
-    current_year = 2026
 
     for year in years:
         year_matches = [m for m in matches if m.get("year") == year]

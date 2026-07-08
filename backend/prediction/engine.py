@@ -805,7 +805,9 @@ class PredictionEngine:
         return result_data
 
     async def backtest(self, years: list[int] = None, n_simulations: int = 2000) -> dict:
-        """回测验证框架 — 用历史世界杯数据验证预测准确度"""
+        """回测验证框架 — 包含小组赛 + 淘汰赛完整模拟"""
+        from prediction.elo import build_elo_ratings
+
         if not self._loaded:
             await self.load_data()
 
@@ -833,11 +835,12 @@ class PredictionEngine:
                     "year": year,
                     "actual_champion": actual_champion,
                     "predicted_champion": "N/A",
-                    "hit": False,
+                    "hit": False, "top3_hit": False, "top5_hit": False,
                     "note": f"历史数据不足({len(past_matches)}场)",
                 })
                 continue
 
+            # 保存当前状态
             saved_win = self.win_matrix
             saved_draw = self.draw_matrix
             saved_strength = self.team_strength
@@ -846,21 +849,54 @@ class PredictionEngine:
             saved_pair_weight = self.pair_total_weight
             saved_penalty = self.penalty_record
 
+            # 用历史数据临时重建
             self._build_matrices(past_matches)
-            self._build_elo_ratings(past_matches)
+            elo_ratings = build_elo_ratings(past_matches, current_year=year)
             self._build_penalty_record(past_matches)
             self._calc_form_factor(past_matches)
 
+            # 完整模拟: 小组赛 + 淘汰赛
             champion_counts = defaultdict(int)
             for _ in range(n_simulations):
                 teams = sorted(
                     self.team_strength.keys(),
                     key=lambda t: self.team_strength.get(t, 0) * self.form_factor.get(t, 1.0),
                     reverse=True
-                )[:16]
-                random.shuffle(teams)
+                )[:32]
 
-                current = teams
+                # === 小组赛阶段: 8组×4队循环赛 ===
+                group_winners = []
+                group_runners = []
+                for g in range(8):
+                    group = teams[g * 4:(g + 1) * 4]
+                    pts = {t: 0 for t in group}
+                    gd = {t: 0 for t in group}
+                    pairs = [(0, 1), (2, 3), (0, 2), (1, 3), (0, 3), (1, 2)]
+                    for i, j in pairs:
+                        ga, gb, _ = self._simulate_single_match(
+                            group[i], group[j], allow_draw=True
+                        )
+                        gd[group[i]] += ga - gb
+                        gd[group[j]] += gb - ga
+                        if ga > gb:
+                            pts[group[i]] += 3
+                        elif gb > ga:
+                            pts[group[j]] += 3
+                        else:
+                            pts[group[i]] += 1
+                            pts[group[j]] += 1
+                    ranked = sorted(group, key=lambda t: (pts[t], gd[t]), reverse=True)
+                    group_winners.append(ranked[0])
+                    group_runners.append(ranked[1])
+
+                teams_16 = group_winners + group_runners
+
+                # === 标准种子排位 ===
+                seed_order = [0, 15, 7, 8, 3, 12, 4, 11, 1, 14, 6, 9, 2, 13, 5, 10]
+                seeded = [teams_16[i] for i in seed_order]
+
+                # === 淘汰赛 ===
+                current = seeded
                 while len(current) > 1:
                     next_round = []
                     for i in range(0, len(current) - 1, 2):
@@ -876,6 +912,17 @@ class PredictionEngine:
             predicted_prob = champion_counts.get(predicted, 0) / n_simulations * 100
             actual_prob = champion_counts.get(actual_champion, 0) / n_simulations * 100
 
+            # 排名
+            ranked_teams = sorted(
+                champion_counts.items(), key=lambda x: x[1], reverse=True
+            )
+            actual_rank = -1
+            for idx, (team, _) in enumerate(ranked_teams):
+                if team == actual_champion:
+                    actual_rank = idx + 1
+                    break
+
+            # 恢复原始状态
             self.win_matrix = saved_win
             self.draw_matrix = saved_draw
             self.team_strength = saved_strength
@@ -885,37 +932,46 @@ class PredictionEngine:
             self.penalty_record = saved_penalty
 
             hit = (predicted == actual_champion)
+            top3_hit = (0 < actual_rank <= 3)
+            top5_hit = (0 < actual_rank <= 5)
             results.append({
                 "year": year,
                 "actual_champion": actual_champion,
                 "predicted_champion": predicted,
                 "predicted_probability": round(predicted_prob, 1),
                 "actual_champion_probability": round(actual_prob, 1),
-                "actual_champion_rank": sorted(
-                    champion_counts.items(), key=lambda x: x[1], reverse=True
-                ).index((actual_champion, champion_counts.get(actual_champion, 0))) + 1
-                if actual_champion in champion_counts else -1,
+                "actual_champion_rank": actual_rank,
                 "hit": hit,
+                "top3_hit": top3_hit,
+                "top5_hit": top5_hit,
                 "past_matches_used": len(past_matches),
             })
 
             logger.info(
                 f"  {year}: 实际={actual_champion}, 预测={predicted}"
-                f" ({predicted_prob:.1f}%), {'✓命中' if hit else '✗未命中'}"
+                f" ({predicted_prob:.1f}%), 排名#{actual_rank}"
+                f" {'✓命中' if hit else ('◇Top3' if top3_hit else '✗未命中')}"
             )
 
+        valid = [r for r in results if r.get("actual_champion_rank", 0) > 0]
         hit_count = sum(1 for r in results if r["hit"])
+        top3_count = sum(1 for r in results if r.get("top3_hit"))
+        top5_count = sum(1 for r in results if r.get("top5_hit"))
         avg_actual_rank = sum(
-            r.get("actual_champion_rank", 0) for r in results if r.get("actual_champion_rank", 0) > 0
-        ) / max(1, sum(1 for r in results if r.get("actual_champion_rank", 0) > 0))
+            r["actual_champion_rank"] for r in valid
+        ) / max(1, len(valid))
 
         return {
             "years_tested": len(results),
             "hits": hit_count,
             "hit_rate": round(hit_count / len(results) * 100, 1) if results else 0,
+            "top3_hits": top3_count,
+            "top3_hit_rate": round(top3_count / len(results) * 100, 1) if results else 0,
+            "top5_hits": top5_count,
+            "top5_hit_rate": round(top5_count / len(results) * 100, 1) if results else 0,
             "avg_actual_champion_rank": round(avg_actual_rank, 1),
             "details": results,
-            "note": "回测使用简化淘汰赛模型（16强），仅供算法验证参考",
+            "note": "回测包含小组赛 + 16强淘汰赛完整模拟",
         }
 
     def predict_match(self, team_a: str, team_b: str, n_simulations: int = 5000) -> dict:
