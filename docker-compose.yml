@@ -12,6 +12,8 @@ services:
       - PORT=8000
       - DEBUG=false
       - API_KEY=${API_KEY:-}
+      - QWEN_API_KEY=${QWEN_API_KEY:-}
+      - QWEN_MODEL=${QWEN_MODEL:-qwen-turbo}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
