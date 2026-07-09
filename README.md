@@ -312,6 +312,28 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000
 docker-compose up -d
 ```
 
+### 公网访问
+
+项目已部署至阿里云服务器，可直接通过浏览器访问：
+
+| 地址 | 说明 |
+|------|------|
+| http://47.82.97.152:8000 | 前端页面（完整功能） |
+| http://47.82.97.152:8000/live | 赛中动态更新 |
+| http://47.82.97.152:8000/prediction | 冠军预测 |
+| http://47.82.97.152:8000/bracket | 赛程对阵图 |
+| http://47.82.97.152:8000/match | 比分预测 |
+| http://47.82.97.152:8000/chat | AI 世界杯分析师 |
+
+> 如无法访问，请在阿里云安全组放行 TCP 8000 端口
+
+### 服务器更新
+
+```bash
+# SSH 登录服务器后执行
+sudo bash -c 'cd /opt/Wordcup_Predictor && git pull origin master && docker compose down && docker compose up -d --build'
+```
+
 ---
 
 ## 八、环境配置
