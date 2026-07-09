@@ -258,7 +258,7 @@ async def metrics():
 
 # ── 静态文件服务（前端页面）──────────────────────────────────────────────────
 _STATIC_DIR = Path(__file__).parent / "static"
-_API_PREFIXES = ("health", "metrics", "teams", "matches", "players", "groups", "collector", "analysis", "prediction", "chat")
+_API_PREFIXES = ("health", "metrics", "teams", "matches", "players", "groups", "collector", "analysis", "prediction", "chat", "live")
 
 if _STATIC_DIR.is_dir():
     app.mount("/assets", StaticFiles(directory=_STATIC_DIR / "assets"), name="static-assets")

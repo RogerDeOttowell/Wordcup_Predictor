@@ -125,6 +125,21 @@ class Database:
                 finished_at TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS live_results (
+                id TEXT PRIMARY KEY,
+                group_name TEXT DEFAULT '',
+                stage TEXT NOT NULL DEFAULT 'Group',
+                match_number INTEGER,
+                home_team TEXT NOT NULL,
+                away_team TEXT NOT NULL,
+                home_score INTEGER,
+                away_score INTEGER,
+                home_pen INTEGER,
+                away_pen INTEGER,
+                played_at TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
             CREATE INDEX IF NOT EXISTS idx_matches_year ON historical_matches(year);
             CREATE INDEX IF NOT EXISTS idx_matches_team ON historical_matches(home_team);
             CREATE INDEX IF NOT EXISTS idx_players_team ON players(team);
@@ -671,6 +686,114 @@ class Database:
             VALUES (?, ?, ?, ?, CASE WHEN ? != 'running' THEN CURRENT_TIMESTAMP ELSE NULL END)
         """, (collector, status, count, message, status))
         await self.conn.commit()
+
+    # ==================== 赛中实时结果 ====================
+
+    async def save_live_result(
+        self, result_id: str, group_name: str, stage: str,
+        home_team: str, away_team: str,
+        home_score: int, away_score: int,
+        home_pen: int = None, away_pen: int = None,
+        match_number: int = None, played_at: str = "",
+    ):
+        """保存或更新赛中比赛结果"""
+        await self.conn.execute("""
+            INSERT INTO live_results (id, group_name, stage, match_number,
+                home_team, away_team, home_score, away_score, home_pen, away_pen, played_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                group_name=excluded.group_name, stage=excluded.stage,
+                match_number=excluded.match_number,
+                home_team=excluded.home_team, away_team=excluded.away_team,
+                home_score=excluded.home_score, away_score=excluded.away_score,
+                home_pen=excluded.home_pen, away_pen=excluded.away_pen,
+                played_at=excluded.played_at
+        """, (result_id, group_name, stage, match_number,
+              home_team, away_team, home_score, away_score,
+              home_pen, away_pen, played_at))
+        await self.conn.commit()
+
+    async def get_live_results(self, as_of_date: str = "") -> list[dict]:
+        """获取赛中结果，可选按日期过滤（as_of_date='2026-06-15' 只返回该日及之前的结果）"""
+        if as_of_date:
+            sql = "SELECT * FROM live_results WHERE played_at != '' AND played_at <= ? ORDER BY played_at, created_at"
+            params = (as_of_date,)
+        else:
+            sql = "SELECT * FROM live_results ORDER BY created_at"
+            params = ()
+        async with self.conn.execute(sql, params) as cursor:
+            columns = [d[0] for d in cursor.description]
+            rows = await cursor.fetchall()
+        return [dict(zip(columns, row)) for row in rows]
+
+    async def delete_live_result(self, result_id: str) -> bool:
+        """删除单条赛中结果"""
+        cursor = await self.conn.execute(
+            "DELETE FROM live_results WHERE id = ?", (result_id,)
+        )
+        await self.conn.commit()
+        return cursor.rowcount > 0
+
+    async def get_group_standings(self, group_name: str, as_of_date: str = "") -> list[dict]:
+        """根据 live_results 计算小组实时积分表，可选按日期过滤"""
+        if as_of_date:
+            sql = "SELECT * FROM live_results WHERE group_name = ? AND stage = 'Group' AND played_at != '' AND played_at <= ?"
+            params = (group_name, as_of_date)
+        else:
+            sql = "SELECT * FROM live_results WHERE group_name = ? AND stage = 'Group'"
+            params = (group_name,)
+        async with self.conn.execute(sql, params) as cursor:
+            columns = [d[0] for d in cursor.description]
+            rows = await cursor.fetchall()
+
+        results = [dict(zip(columns, row)) for row in rows]
+
+        # 收集该组所有球队
+        teams = set()
+        for r in results:
+            teams.add(r["home_team"])
+            teams.add(r["away_team"])
+
+        # 初始化积分表
+        table = {t: {"played": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "gd": 0, "points": 0}
+                 for t in teams}
+
+        for r in results:
+            ht, at = r["home_team"], r["away_team"]
+            hs, as_ = r["home_score"], r["away_score"]
+            if hs is None or as_ is None:
+                continue
+
+            table[ht]["played"] += 1
+            table[at]["played"] += 1
+            table[ht]["gf"] += hs
+            table[ht]["ga"] += as_
+            table[ht]["gd"] += hs - as_
+            table[at]["gf"] += as_
+            table[at]["ga"] += hs
+            table[at]["gd"] += as_ - hs
+
+            if hs > as_:
+                table[ht]["w"] += 1
+                table[ht]["points"] += 3
+                table[at]["l"] += 1
+            elif hs < as_:
+                table[at]["w"] += 1
+                table[at]["points"] += 3
+                table[ht]["l"] += 1
+            else:
+                table[ht]["d"] += 1
+                table[ht]["points"] += 1
+                table[at]["d"] += 1
+                table[at]["points"] += 1
+
+        # 排序: 积分 -> 净胜球 -> 进球
+        rankings = sorted(
+            [{"team": t, **stats} for t, stats in table.items()],
+            key=lambda x: (x["points"], x["gd"], x["gf"]),
+            reverse=True
+        )
+        return rankings
 
 
 # 全局数据库实例

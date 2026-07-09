@@ -126,6 +126,9 @@ class PredictionEngine:
         self._cache_version: int = 0  # 数据版本号，load_data 时递增
         self._cache_hits: int = 0
         self._cache_misses: int = 0
+        # 赛中动态更新状态
+        self.live_results: list[dict] = []        # 已录入的赛事结果
+        self.live_elo: dict[str, float] | None = None  # 赛中 Elo（叠加实际结果更新）
 
     async def load_data(self):
         """从数据库加载历史数据并构建胜率矩阵"""
@@ -1017,6 +1020,287 @@ class PredictionEngine:
             "predicted_score": f"{round(exp_goals_a)}-{round(exp_goals_b)}",
             "top_scorelines": top_scorelines,
             "n_simulations": n_simulations,
+        }
+
+    # ==================== 赛中动态更新 ====================
+
+    async def load_live_results(self):
+        """从数据库加载赛中结果并更新 live_elo"""
+        self.live_results = await db.get_live_results()
+        self._update_live_elo()
+        # 清除缓存，因为 live 状态变了
+        self._cache.clear()
+        self._cache_version += 1
+        logger.info(f"[预测引擎] 赛中结果已加载: {len(self.live_results)} 场，缓存已清除")
+
+    def _update_live_elo(self):
+        """基于赛中实际结果增量更新 Elo 评分"""
+        if not self.elo_ratings:
+            logger.warning("[预测引擎] Elo 未初始化，无法更新赛中 Elo")
+            return
+
+        # 以赛前 Elo 为基线
+        live_elo = dict(self.elo_ratings)
+
+        BASE_K = {
+            "Group": 20, "R16": 30, "QF": 40,
+            "SF": 50, "Final": 60, "3rdPlace": 20,
+        }
+
+        for r in self.live_results:
+            home, away = r["home_team"], r["away_team"]
+            hs, as_ = r.get("home_score"), r.get("away_score")
+            hp, ap = r.get("home_pen"), r.get("away_pen")
+            if hs is None or as_ is None:
+                continue
+
+            r_home = live_elo.get(home, 1500)
+            r_away = live_elo.get(away, 1500)
+
+            # 期望胜率
+            e_home = 1.0 / (1.0 + 10.0 ** ((r_away - r_home) / 400.0))
+            e_away = 1.0 - e_home
+
+            # 实际结果
+            if hs > as_:
+                s_home, s_away = 1.0, 0.0
+            elif hs < as_:
+                s_home, s_away = 0.0, 1.0
+            else:
+                # 平局看点球
+                if hp is not None and ap is not None:
+                    if hp > ap:
+                        s_home, s_away = 1.0, 0.0
+                    elif ap > hp:
+                        s_home, s_away = 0.0, 1.0
+                    else:
+                        s_home, s_away = 0.5, 0.5
+                else:
+                    s_home, s_away = 0.5, 0.5
+
+            # 净胜球乘数 G
+            gd = abs(hs - as_)
+            if gd == 0:
+                g = 1.0
+            elif gd == 1:
+                g = 1.0
+            elif gd == 2:
+                g = 1.25
+            elif gd == 3:
+                g = 1.5
+            else:
+                g = 1.75
+
+            stage = r.get("stage", "Group")
+            k = BASE_K.get(stage, 20)
+
+            # 更新 Elo
+            live_elo[home] = r_home + k * g * (s_home - e_home)
+            live_elo[away] = r_away + k * g * (s_away - e_away)
+
+        self.live_elo = live_elo
+        logger.info(f"[预测引擎] 赛中 Elo 更新完成，基于 {len(self.live_results)} 场实际结果")
+
+    def _simulate_live_group_stage(self) -> list[dict]:
+        """混合模拟小组赛：已完赛用实际结果，未完赛用泊松模型"""
+        # 构建已完成比赛索引: {(home, away): (hs, as)}
+        completed = {}
+        for r in self.live_results:
+            if r.get("stage") == "Group":
+                completed[(r["home_team"], r["away_team"])] = (
+                    r["home_score"], r["away_score"]
+                )
+
+        group_results = []
+
+        for group in GROUPS_2026:
+            teams = group["teams"]
+            table = {t: [0, 0, 0, 0, 0, 0, 0] for t in teams}
+
+            for i, j in GROUP_MATCH_PAIRS:
+                if i >= len(teams) or j >= len(teams):
+                    continue
+                team_a, team_b = teams[i], teams[j]
+
+                # 检查是否有实际结果
+                if (team_a, team_b) in completed:
+                    ga, gb = completed[(team_a, team_b)]
+                elif (team_b, team_a) in completed:
+                    gb, ga = completed[(team_b, team_a)]
+                else:
+                    # 用泊松模型模拟
+                    ga, gb, _ = self._simulate_single_match(team_a, team_b, allow_draw=True)
+
+                # 积分计算
+                table[team_a][4] += ga
+                table[team_a][5] += gb
+                table[team_a][6] += ga - gb
+                table[team_b][4] += gb
+                table[team_b][5] += ga
+                table[team_b][6] += gb - ga
+
+                if ga > gb:
+                    table[team_a][0] += 3
+                    table[team_a][1] += 1
+                    table[team_b][3] += 1
+                elif ga < gb:
+                    table[team_b][0] += 3
+                    table[team_b][1] += 1
+                    table[team_a][3] += 1
+                else:
+                    table[team_a][0] += 1
+                    table[team_a][2] += 1
+                    table[team_b][0] += 1
+                    table[team_b][2] += 1
+
+            rankings = sorted(
+                [(team, *stats) for team, stats in table.items()],
+                key=lambda x: (x[1], x[7], x[4]),
+                reverse=True
+            )
+            group_results.append({
+                "group": group["name"],
+                "rankings": rankings,
+            })
+
+        return group_results
+
+    def _simulate_live_full_tournament(self) -> tuple[str, list[str], list[str]]:
+        """模拟赛中锦标赛：小组赛混合实际+模拟，淘汰赛全模拟"""
+        group_results = self._simulate_live_group_stage()
+        advancing = self._select_advancing_teams(group_results)
+
+        r32_teams = []
+        for key in R32_BRACKET_KEYS:
+            team = advancing.get(key, None)
+            if team:
+                r32_teams.append(team)
+
+        while len(r32_teams) < 32:
+            for key in sorted(advancing.keys()):
+                if advancing[key] not in r32_teams:
+                    r32_teams.append(advancing[key])
+                    if len(r32_teams) >= 32:
+                        break
+
+        r16_teams = self._simulate_knockout_round(r32_teams)
+        qf_teams = self._simulate_knockout_round(r16_teams)
+        sf_teams = self._simulate_knockout_round(qf_teams)
+        finalists = self._simulate_knockout_round(sf_teams)
+        champion = self._simulate_knockout_round(finalists)
+
+        return champion[0] if champion else "Unknown", finalists, sf_teams
+
+    def _execute_live_simulations_sync(
+        self, n_simulations: int
+    ) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
+        """同步赛中模拟循环"""
+        champion_counts: dict[str, int] = defaultdict(int)
+        final_counts: dict[str, int] = defaultdict(int)
+        semifinal_counts: dict[str, int] = defaultdict(int)
+
+        for sim_idx in range(n_simulations):
+            if sim_idx > 0 and sim_idx % 2000 == 0:
+                logger.info(f"  赛中模拟进度: {sim_idx}/{n_simulations}")
+
+            champion, finalists, sf_teams = self._simulate_live_full_tournament()
+            champion_counts[champion] += 1
+            for t in finalists:
+                final_counts[t] += 1
+            for t in sf_teams:
+                semifinal_counts[t] += 1
+
+        return champion_counts, final_counts, semifinal_counts
+
+    async def run_live_simulation(self, n_simulations: int = 10000, as_of_date: str = "") -> dict:
+        """运行赛中条件预测：已完赛用实际结果，未完赛用模拟
+        
+        as_of_date: 可选，如 '2026-06-15'，只使用该日期及之前的比赛结果
+        """
+        if not self._loaded:
+            await self.load_data()
+
+        # 加载赛中结果（支持日期过滤）
+        all_live_results = await db.get_live_results(as_of_date=as_of_date)
+
+        if not all_live_results:
+            # 没有赛中结果，回退到普通模拟
+            logger.info("[预测引擎] 无赛中结果%s，回退到普通模拟",
+                        f" (截止 {as_of_date})" if as_of_date else "")
+            return await self.run_simulation(n_simulations=n_simulations)
+
+        # 临时替换 live_results 和 live_elo
+        original_live_results = self.live_results
+        original_live_elo = self.live_elo
+        self.live_results = all_live_results
+        self._update_live_elo()
+
+        # 临时替换 elo_ratings 为 live_elo
+        original_elo = self.elo_ratings
+        if self.live_elo:
+            self.elo_ratings = self.live_elo
+
+        logger.info(
+            f"[预测引擎] 开始赛中条件预测，共 {n_simulations} 次，"
+            f"已录入 {len(self.live_results)} 场实际结果"
+            f"{f' (截止 {as_of_date})' if as_of_date else ''}"
+        )
+
+        try:
+            champion_counts, final_counts, semifinal_counts = (
+                await asyncio.to_thread(self._execute_live_simulations_sync, n_simulations)
+            )
+        finally:
+            # 恢复原始状态
+            self.elo_ratings = original_elo
+            self.live_results = original_live_results
+            self.live_elo = original_live_elo
+
+        teams_result = []
+        for team, count in sorted(champion_counts.items(), key=lambda x: x[1], reverse=True):
+            prob = count / n_simulations * 100
+            teams_result.append({
+                "team": team,
+                "probability": round(prob, 2),
+                "championships": count,
+                "finals": final_counts.get(team, 0),
+                "semifinals": semifinal_counts.get(team, 0),
+            })
+
+        # 统计赛事进度
+        group_matches_completed = sum(
+            1 for r in self.live_results if r.get("stage") == "Group"
+        )
+        total_group_matches = 72  # 12组 × 6场
+
+        logger.info(
+            f"[预测引擎] 赛中条件预测完成！"
+            f"{n_simulations} 次，{len(self.live_results)} 场实际结果已纳入"
+        )
+
+        return {
+            "total_simulations": n_simulations,
+            "teams_count": len(teams_result),
+            "top_champion": teams_result[0]["team"] if teams_result else "N/A",
+            "top_probability": teams_result[0]["probability"] if teams_result else 0,
+            "teams": teams_result,
+            "algorithm_version": "v3.4-live",
+            "features": [
+                "Elo评分体系(净胜球加权+衰退机制)",
+                "泊松进球模型(动态λ基于Elo差值)",
+                "点球大战综合模型(Elo+状态+历史)",
+                "赛中实际结果纳入(条件预测)",
+                "赛中Elo实时更新(实际比赛结果增量)",
+            ],
+            "live_progress": {
+                "completed_matches": len(self.live_results),
+                "group_matches_completed": group_matches_completed,
+                "total_group_matches": total_group_matches,
+                "elo_updated": self.live_elo is not None,
+                "as_of_date": as_of_date or "",
+            },
+            "cached": False,
+            "cache_version": self._cache_version,
         }
 
 

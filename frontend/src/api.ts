@@ -75,4 +75,20 @@ export const api = {
     }),
   chatStatus: () => request<any>('/chat/status'),
   chatSuggestions: () => request<any>('/chat/suggestions'),
+
+  // 赛中动态更新
+  liveResults: (date?: string) => request<any>(`/live/results${date ? `?date=${date}` : ''}`),
+  liveSaveResult: (data: {
+    group_name: string; stage: string; home_team: string; away_team: string;
+    home_score: number; away_score: number; home_pen?: number; away_pen?: number;
+    match_number?: number; played_at?: string;
+  }) => request<any>('/live/result', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  }),
+  liveDeleteResult: (id: string) => request<any>(`/live/result/${id}`, { method: 'DELETE' }),
+  liveStandings: (date?: string) => request<any>(`/live/standings${date ? `?date=${date}` : ''}`),
+  liveStatus: (date?: string) => request<any>(`/live/status${date ? `?date=${date}` : ''}`),
+  livePredict: (n = 5000, date?: string) => request<any>(`/live/predict?n=${n}${date ? `&date=${date}` : ''}`, { method: 'POST' }),
 }

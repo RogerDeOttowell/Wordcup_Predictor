@@ -57,8 +57,8 @@ export default function Bracket() {
       {activeTab === 'groups' && (
         <div className="groups-grid">
           {groups.map((g: any, idx: number) => {
-            const teams: string[] = JSON.parse(g.teams || '[]')
-            const matches: any[] = JSON.parse(g.matches || '[]')
+            const teams: string[] = Array.isArray(g.teams) ? g.teams : JSON.parse(g.teams || '[]')
+            const matches: any[] = Array.isArray(g.matches) ? g.matches : JSON.parse(g.matches || '[]')
             const rounds = [1, 2, 3]
             return (
               <div key={g.group_name} className="group-card" style={{ borderColor: GROUP_COLORS[idx % 12] }}>

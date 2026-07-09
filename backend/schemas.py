@@ -202,3 +202,81 @@ class SchedulerActionResponse(BaseModel):
     success: bool = True
     message: str = ""
     data: dict
+
+
+# ─────────────────────── 赛中动态更新端点 ───────────────────
+
+class LiveResultInput(BaseModel):
+    """录入赛中比赛结果"""
+    id: Optional[str] = None  # 可选，自动生成
+    group_name: str = ""
+    stage: str = "Group"
+    home_team: str
+    away_team: str
+    home_score: int = 0
+    away_score: int = 0
+    home_pen: Optional[int] = None
+    away_pen: Optional[int] = None
+    match_number: Optional[int] = None
+    played_at: str = ""
+
+
+class LiveResult(BaseModel):
+    """赛中比赛结果"""
+    id: str
+    group_name: str = ""
+    stage: str = "Group"
+    match_number: Optional[int] = None
+    home_team: str
+    away_team: str
+    home_score: int
+    away_score: int
+    home_pen: Optional[int] = None
+    away_pen: Optional[int] = None
+    played_at: str = ""
+
+
+class LiveResultsResponse(BaseModel):
+    success: bool = True
+    count: int = 0
+    data: list[LiveResult]
+
+
+class GroupStandingTeam(BaseModel):
+    team: str
+    played: int = 0
+    w: int = 0
+    d: int = 0
+    l: int = 0
+    gf: int = 0
+    ga: int = 0
+    gd: int = 0
+    points: int = 0
+
+
+class GroupStanding(BaseModel):
+    group: str
+    rankings: list[GroupStandingTeam]
+
+
+class StandingsResponse(BaseModel):
+    success: bool = True
+    data: list[GroupStanding]
+
+
+class LiveStatusData(BaseModel):
+    total_group_matches: int = 72
+    completed_matches: int = 0
+    remaining_matches: int = 72
+    groups_with_results: int = 0
+    live_elo_updated: bool = False
+
+
+class LiveStatusResponse(BaseModel):
+    success: bool = True
+    data: LiveStatusData
+
+
+class LivePredictResponse(BaseModel):
+    success: bool = True
+    data: dict

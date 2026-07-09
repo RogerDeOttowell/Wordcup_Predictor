@@ -77,7 +77,7 @@ export default function Dashboard() {
               <Tooltip
                 contentStyle={{ background: '#1a1d27', border: '1px solid #2a2e3a', borderRadius: 8 }}
                 labelStyle={{ color: '#e4e7ef' }}
-                formatter={(v: number) => [`${v.toFixed(2)}%`, '夺冠概率']}
+                formatter={(v: any) => [`${Number(v).toFixed(2)}%`, '夺冠概率']}
               />
               <Bar dataKey="probability" radius={[0, 4, 4, 0]}>
                 {chartData.map((_, i) => (
